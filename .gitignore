@@ -1,0 +1,14 @@
+# Ejecutables y objetos generados por make
+servidor
+cliente
+generar_dataset
+*.o
+
+# Dataset grande generado con "make dataset" (se regenera, no se versiona)
+dataset_grande.csv
+
+# Registros de pruebas
+*.log
+
+# Enunciado de la práctica (no se versiona)
+practica2.pdf
