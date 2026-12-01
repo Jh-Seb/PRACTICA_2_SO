@@ -2,7 +2,7 @@
 
 > Este documento está escrito para alguien que **sabe programar en Python pero no en C**. Explica el código de
 > la práctica, los conceptos de sistemas operativos que hay detrás y todo lo necesario para la sustentación.
-> El `LEEME.md` es el entregable formal que pide el enunciado; este documento es tu material de estudio.
+> El `README.md` (el LEEME que pide el enunciado) es el entregable formal; este documento es tu material de estudio.
 
 ---
 
@@ -72,7 +72,7 @@ Hay **dos programas** que corren en **dos computadores distintos** y se hablan p
 | Memoria dinámica liberada                                       | `InfoCliente` (malloc/free), buffer de `getline`, `getaddrinfo`, `getifaddrs` |
 | Archivos grandes                                                | `generar_dataset.c`, `make dataset`                                  |
 | gcc + Makefile, ejecutables separados, servidor con pthreads    | `Makefile` (`-pthread`)                                              |
-| LEEME con todo lo pedido                                        | `LEEME.md`                                                           |
+| LEEME con todo lo pedido                                        | `README.md`                                                          |
 
 ---
 
@@ -355,7 +355,7 @@ lsof -p $PID -a -i                            # lo mismo, con IP:puerto de cada 
 ```
 
 En `ss` y `lsof` debe aparecer la IP del otro PC (`192.168.10.25:51234`), no `127.0.0.1`. **Esa es la prueba de
-que la comunicación es entre dos máquinas distintas.** Guarda estas salidas para el `LEEME.md`.
+que la comunicación es entre dos máquinas distintas.** Guarda estas salidas para el `README.md`.
 
 **D3. Desconexión inesperada:** en una de las terminales del cliente presiona `Ctrl+C`, o cierra la ventana. El
 servidor debe registrar la desconexión de **ese** cliente y seguir atendiendo a los demás.
@@ -377,7 +377,7 @@ servidor debe registrar la desconexión de **ese** cliente y seguir atendiendo a
    un celular**, vuelve a mirar la IP del servidor (cambiará) y repite desde C3.
 
 > **La IP cambia según la red.** La IP que funcionó en tu casa no será la del laboratorio. El día de la
-> sustentación, vuelve a ejecutar `ip -4 addr` en el servidor y usa esa (y es la que va en el `LEEME.md`).
+> sustentación, vuelve a ejecutar `ip -4 addr` en el servidor y usa esa (y es la que va en el `README.md`).
 
 #### Limpieza (opcional, en el PC servidor con WSL, cuando ya no lo necesites)
 
@@ -1672,7 +1672,7 @@ todos al apagar el servidor (habría que despertar a los hilos dormidos en `recv
   RST si había datos sin leer) a los otros extremos.
 - **¿Por qué el servidor responde con `BIENVENIDO`?** Para que el cliente confirme que ya hay un hilo atendiéndolo
   (y para ver en la demostración que el servidor también puede iniciar la comunicación).
-- **¿Qué es `TIME_WAIT` y quién lo tiene?** El lado que cierra primero; se observó en `ss` (Observación 2 del LEEME).
+- **¿Qué es `TIME_WAIT` y quién lo tiene?** El lado que cierra primero; se observó en `ss` (Observación 2 del README).
 - **¿Qué diferencia hay con la práctica 1?** FIFO y memoria compartida solo funcionan dentro de una máquina (usan
   el sistema de archivos o la memoria de ese kernel); los sockets TCP funcionan entre máquinas. En la práctica 1 el
   servidor era iterativo (un cliente a la vez); aquí es concurrente con hilos. En la práctica 1 la sincronización se
