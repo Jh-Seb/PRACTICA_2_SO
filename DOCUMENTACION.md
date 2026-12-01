@@ -126,26 +126,273 @@ Terminal 2 y 3 (dos clientes a la vez):
 
 ### 2.4 Ejecutar en dos computadores (lo que pide el enunciado)
 
-1. **En el servidor (computador B)**: `./servidor`. Al arrancar imprime algo como:
-   ```
-   [SERVIDOR] Direcciones para conectarse desde un cliente:
-              lo       -> ./cliente 127.0.0.1 5000
-              enp3s0   -> ./cliente 192.168.1.50 5000
-   ```
-   La IP útil es la de la interfaz de red real (`enp…`, `eth…`, `wl…`), **no** `127.0.0.1` (esa es "yo mismo").
-   También puedes verla con `ip -4 addr`.
-2. **Firewall** del servidor (si está activo): `sudo ufw allow 5000/tcp`.
-3. **En el cliente (computador A)**: comprobar que se ven: `ping 192.168.1.50` y `nc -zv 192.168.1.50 5000`.
-4. `./cliente 192.168.1.50 5000`.
+Esta es la guía completa, paso a paso, para la demostración real: un **PC servidor** y un **PC cliente**,
+cada uno con su propio Linux (nativo, máquina virtual o WSL).
 
-Ambos equipos deben estar en la misma red (o tener ruta entre ellos). Si `ping` funciona pero `connect` dice
-`Connection refused`, el servidor no está corriendo en ese puerto; si dice `Connection timed out` / `No route
-to host`, es firewall o red.
+```
+      PC CLIENTE                         misma red Wi-Fi / LAN                     PC SERVIDOR
+┌──────────────────────┐                (192.168.10.x)                   ┌───────────────────────────┐
+│ ./cliente IP 5000    │ ─────────── TCP, puerto 5000 ─────────────────► │ ./servidor 5000           │
+│ (puerto efímero, ej. │ ◄────────────────────────────────────────────── │ escucha en 0.0.0.0:5000   │
+│  192.168.10.25:51234)│                                                 │ IP: 192.168.10.18         │
+└──────────────────────┘                                                 └───────────────────────────┘
+```
 
-> **Ojo con WSL2:** por defecto WSL2 está detrás de una red NAT virtual; su IP (`172.x.x.x`) **no es alcanzable**
-> desde otro computador. Para la demostración usa los Linux del laboratorio, una máquina virtual en modo
-> *bridge*, o activa en Windows `networkingMode=mirrored` en `%UserProfile%\.wslconfig` (y permite el puerto en el
-> firewall de Windows).
+> **Regla de oro:** los **dos PCs tienen que estar en la misma red** (el mismo Wi-Fi o el mismo switch). Si
+> uno está en el Wi-Fi de la casa y el otro en datos móviles o en otra red, **no funciona**, aunque todo lo demás
+> esté perfecto. Revisa esto antes que cualquier otra cosa.
+
+#### Paso 0 — En los DOS PCs: tener el código compilado
+
+```bash
+sudo apt update
+sudo apt install build-essential git netcat-openbsd    # gcc, make, git y nc
+git clone https://github.com/Jh-Seb/PRACTICA_2_SO.git
+cd PRACTICA_2_SO
+make
+```
+
+Debe terminar sin errores y crear `servidor`, `cliente` y `generar_dataset`. Si ya tienes la carpeta, basta con
+`cd` a ella y `make`.
+
+---
+
+#### PC SERVIDOR
+
+**S1. Averiguar la IP del servidor.**
+
+- **Linux nativo o máquina virtual en modo *bridge*:**
+  ```bash
+  ip -4 addr
+  ```
+  Busca la interfaz de red real (`enp…`, `eth…` o `wl…`) y su línea `inet`, por ejemplo
+  `inet 192.168.10.18/24`. La IP es `192.168.10.18`. **No** sirven `127.0.0.1` (es "yo mismo") ni
+  `10.255.255.254`.
+
+- **WSL2 en Windows:** sigue primero los pasos **S1-WSL**, más abajo. Por defecto WSL está detrás de un NAT y su
+  IP `172.x.x.x` **no es alcanzable** desde otro PC.
+
+**S2. Abrir el puerto en el firewall de Linux** (solo si `ufw` está activo):
+
+```bash
+sudo ufw status            # si dice "inactive", sáltate este paso
+sudo ufw allow 5000/tcp
+```
+
+**S3. Arrancar el servidor:**
+
+```bash
+./servidor 5000
+```
+
+Al arrancar, el servidor imprime las direcciones por las que se le puede llamar:
+
+```
+[SERVIDOR] Direcciones para conectarse desde un cliente:
+           lo       -> ./cliente 127.0.0.1 5000
+           eth0     -> ./cliente 192.168.10.18 5000      <- ESTA es la que le das al cliente
+```
+
+Deja esta terminal abierta: ahí verás los mensajes de cada cliente (conexión, consultas, desconexión).
+
+**S4. Comprobar que está escuchando** (en otra terminal del mismo PC):
+
+```bash
+ss -ltnp | grep 5000
+```
+
+Debe aparecer `LISTEN ... 0.0.0.0:5000 ... users:(("servidor",pid=...))`. `0.0.0.0` significa que acepta
+conexiones por cualquier interfaz, incluida la de la red.
+
+---
+
+#### S1-WSL — Solo si el servidor corre en WSL2 (Windows)
+
+Esto se hace **una sola vez** en el PC servidor. Los comandos son de **PowerShell de Windows**, no de Linux.
+
+**a) Activar el modo de red "espejo"**, para que WSL use la misma IP que Windows en la red. En PowerShell normal:
+
+```powershell
+Set-Content -Path "$env:USERPROFILE\.wslconfig" -Value "[wsl2]`r`nnetworkingMode=mirrored" -Encoding ascii
+```
+
+```powershell
+wsl --shutdown
+```
+
+(Si ya tenías un `.wslconfig` con otras opciones, ábrelo con el Bloc de notas y agrega solo la línea
+`networkingMode=mirrored` debajo de `[wsl2]`, sin borrar el resto.)
+
+**b) Abrir el puerto 5000** en los **dos** firewalls: el de Windows y el de Hyper-V, que protege a WSL. Abre
+PowerShell **como administrador** (clic derecho → "Ejecutar como administrador"):
+
+```powershell
+New-NetFirewallRule -DisplayName "Practica2 5000" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow
+```
+
+```powershell
+New-NetFirewallHyperVRule -Name "Practica2" -DisplayName "Practica2 5000" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 5000
+```
+
+`{40E0AC32-…}` es el identificador fijo que Windows usa para WSL. Las dos órdenes deben responder con
+`Enabled : True` y `Action : Allow`.
+
+**c) Verificar.** Abre WSL de nuevo y ejecuta:
+
+```bash
+ip -4 addr
+```
+
+Ahora `eth0` debe mostrar la **misma IP que Windows** (por ejemplo `192.168.10.18/24`), ya no `172.x.x.x`. Para
+confirmarla desde Windows, ejecuta `ipconfig` y busca "Dirección IPv4" en el adaptador **Wi-Fi** o **Ethernet**.
+No sirve la de `vEthernet (WSL)`; ese adaptador incluso desaparece en modo espejo.
+
+Si sigue saliendo `172.x.x.x`, actualiza WSL y repite:
+
+```powershell
+wsl --update
+```
+
+```powershell
+wsl --shutdown
+```
+
+Después continúa con **S2** y **S3**.
+
+> En modo espejo, un `Test-NetConnection 192.168.10.18 -Port 5000` hecho **desde el mismo Windows** falla
+> aunque todo esté bien, porque Windows no se alcanza a sí mismo hacia WSL por la IP de red. Esa prueba no
+> cuenta: la que vale es la del otro PC (paso C3).
+
+---
+
+#### PC CLIENTE
+
+**C1. Verificar que está en la misma red que el servidor.**
+
+```bash
+ip -4 addr          # en Linux / WSL
+```
+
+```powershell
+ipconfig            # en Windows (si el cliente usa WSL, mira la IP de Windows, no la 172.x de WSL)
+```
+
+Las dos IPs deben compartir el prefijo. Por ejemplo, servidor `192.168.10.18` y cliente `192.168.10.25`, ambos
+con máscara `/24` (`255.255.255.0`). Si el cliente tiene `192.168.1.x` o `10.x.x.x`, **están en redes
+distintas**: conéctalo al mismo Wi-Fi.
+
+> El cliente **no** necesita modo espejo ni reglas de firewall: solo hace conexiones *salientes*, y esas pasan
+> sin problema por el NAT de WSL.
+
+**C2. (Opcional) Probar que el equipo responde:**
+
+```bash
+ping -c 3 192.168.10.18
+```
+
+Si no responde **no es concluyente**: Windows bloquea el `ping` por defecto. La prueba de verdad es la siguiente.
+
+**C3. Probar el puerto con `nc`** (la prueba definitiva de red):
+
+```bash
+nc -v 192.168.10.18 5000
+```
+
+Lo que puedes ver y qué significa:
+
+| Resultado | Significado | Qué hacer |
+|---|---|---|
+| `Connection to 192.168.10.18 5000 port [tcp/*] succeeded!` y luego `BIENVENIDO 1 Servidor de consultas Spotify listo` | ✅ La red funciona | Escribe `SALIR` y pasa a C4 |
+| `Connection refused` (inmediato) | El paquete **sí llegó** al PC, pero nadie escucha en el 5000 | El servidor no está corriendo, o usa otro puerto |
+| Se queda "pensando" y luego `Connection timed out` | El paquete **nunca recibió respuesta** | 1) PCs en redes distintas; 2) firewall; 3) el router aísla los equipos |
+| `No route to host` | No hay camino hasta esa IP | IP mal escrita o redes distintas |
+
+**C4. Ejecutar el cliente:**
+
+```bash
+./cliente 192.168.10.18 5000
+```
+
+O solo `./cliente`, y el programa pide la IP y el puerto por teclado. Al conectar, el cliente muestra los dos
+extremos de la conexión:
+
+```
+[CLIENTE] Conexión TCP establecida (fd=3): 192.168.10.25:51234  ->  192.168.10.18:5000
+```
+
+A la izquierda está el cliente, con el **puerto efímero** que le asignó el sistema operativo (`51234`). A la
+derecha está el servidor.
+
+**C5. Hacer consultas desde el menú:**
+
+```
+  1. Buscar canciones por artista        -> escribe, por ejemplo: Artist 164
+  2. Buscar canciones por género         -> escribe, por ejemplo: Pop
+  3. Buscar canción por ID (track_id)    -> escribe, por ejemplo: track_0001
+  4. Salir (cerrar la conexión)
+```
+
+Haz **varias consultas en la misma conexión** (lo pide el enunciado) y termina con **4) Salir**. El cliente
+envía `SALIR`, el servidor responde `ADIOS` y ambos cierran el socket.
+
+---
+
+#### Pasos para la demostración (con los dos PCs ya conectados)
+
+**D1. Concurrencia:** abre **dos o tres terminales en el PC cliente** y ejecuta `./cliente 192.168.10.18 5000` en
+cada una. Si otro compañero tiene el código, también puede conectarse desde su PC. En la terminal del servidor
+verás líneas como `[SERVIDOR][cliente #2 192.168.10.25:51240][TID 1234] ...`: cada cliente tiene su número,
+su IP y puerto, y un **TID distinto**, porque lo atiende un hilo diferente.
+
+**D2. Evidencia en el PC servidor**, mientras los clientes están conectados:
+
+```bash
+PID=$(pgrep -x servidor)
+ps -L -o pid,tid,stat,wchan:20,comm -p $PID   # un hilo por cliente + el principal
+ss -tnp | grep 5000                           # conexiones ESTABLISHED con la IP REAL del cliente remoto
+ls -l /proc/$PID/fd                           # descriptores: socket de escucha + un socket por cliente
+lsof -p $PID -a -i                            # lo mismo, con IP:puerto de cada extremo
+```
+
+En `ss` y `lsof` debe aparecer la IP del otro PC (`192.168.10.25:51234`), no `127.0.0.1`. **Esa es la prueba de
+que la comunicación es entre dos máquinas distintas.** Guarda estas salidas para el `LEEME.md`.
+
+**D3. Desconexión inesperada:** en una de las terminales del cliente presiona `Ctrl+C`, o cierra la ventana. El
+servidor debe registrar la desconexión de **ese** cliente y seguir atendiendo a los demás.
+
+**D4. Apagar el servidor:** `Ctrl+C` en su terminal. Cierra el socket de escucha e imprime las estadísticas.
+
+---
+
+#### Si no conecta: lista de chequeo en orden
+
+1. ¿Los dos PCs están en la **misma red**? Compara las IPs (C1). Es la causa número uno.
+2. ¿El servidor está corriendo y escuchando en `0.0.0.0:5000`? (S4)
+3. ¿Estás usando la **IP correcta**? La de la red (`192.168…`), no `127.0.0.1`, ni `172.x` de WSL, ni la de
+   `vEthernet`.
+4. Si el servidor está en **WSL**: ¿`ip -4 addr` muestra la IP de Windows (modo espejo activo) y creaste
+   **las dos** reglas de firewall? (S1-WSL)
+5. Si todo lo anterior está bien y sigue el `timed out`, el **router aísla los dispositivos** ("AP isolation"),
+   algo típico en redes de universidades, hoteles o de invitados. Solución: conecta **los dos PCs al hotspot de
+   un celular**, vuelve a mirar la IP del servidor (cambiará) y repite desde C3.
+
+> **La IP cambia según la red.** La IP que funcionó en tu casa no será la del laboratorio. El día de la
+> sustentación, vuelve a ejecutar `ip -4 addr` en el servidor y usa esa (y es la que va en el `LEEME.md`).
+
+#### Limpieza (opcional, en el PC servidor con WSL, cuando ya no lo necesites)
+
+En PowerShell como administrador:
+
+```powershell
+Remove-NetFirewallRule -DisplayName "Practica2 5000"
+```
+
+```powershell
+Remove-NetFirewallHyperVRule -Name "Practica2"
+```
+
+Para volver al modo NAT normal, borra la línea `networkingMode=mirrored` de `%UserProfile%\.wslconfig` y ejecuta
+`wsl --shutdown`.
 
 ### 2.5 Dataset grande
 
